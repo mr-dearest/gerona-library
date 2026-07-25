@@ -58,21 +58,36 @@ class DashboardController extends Controller implements HasMiddleware
             'visitors' => $count
         ])->values();
 
-        $circulationChartData = collect(range(6, 0))->map(function ($daysAgo) {
+        $borrowData = BorrowTransaction::select(DB::raw('DATE(borrowed_at) as date'), DB::raw('count(*) as count'))
+            ->where('borrowed_at', '>=', now()->subDays(6)->startOfDay())
+            ->groupBy('date')
+            ->pluck('count', 'date');
+
+        $returnData = BorrowTransaction::select(DB::raw('DATE(returned_at) as date'), DB::raw('count(*) as count'))
+            ->whereNotNull('returned_at')
+            ->where('returned_at', '>=', now()->subDays(6)->startOfDay())
+            ->groupBy('date')
+            ->pluck('count', 'date');
+
+        $circulationChartData = collect(range(6, 0))->map(function ($daysAgo) use ($borrowData, $returnData) {
             $date = now()->subDays($daysAgo);
+            $formattedDate = $date->format('Y-m-d');
             return [
                 'name' => $date->format('M d'),
-                'borrowed' => BorrowTransaction::whereDate('borrowed_at', $date)->count(),
-                'returned' => BorrowTransaction::whereDate('returned_at', $date)->count(),
+                'borrowed' => $borrowData[$formattedDate] ?? 0,
+                'returned' => $returnData[$formattedDate] ?? 0,
             ];
         });
+
+        $localIp = getHostByName(getHostName());
 
         return Inertia::render('Admin/Dashboard/Index', [
             'metrics' => $metrics,
             'charts' => [
                 'visitors' => $visitorChartData,
                 'circulation' => $circulationChartData,
-            ]
+            ],
+            'localIp' => $localIp,
         ]);
     }
 }

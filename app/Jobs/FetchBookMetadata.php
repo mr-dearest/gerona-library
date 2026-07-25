@@ -29,34 +29,12 @@ class FetchBookMetadata implements ShouldQueue
         $isbn = $this->book->isbn;
 
         try {
-            $google = Http::timeout(5)->get("https://www.googleapis.com/books/v1/volumes?q=isbn:{$isbn}");
-
-            if ($google->successful() && isset($google['items'][0])) {
-                $info = $google['items'][0]['volumeInfo'];
-                $this->book->update([
-                    'description' => $info['description'] ?? $this->book->description,
-                    'cover_url' => isset($info['imageLinks']['thumbnail'])
-                        ? str_replace('http://', 'https://', $info['imageLinks']['thumbnail'])
-                        : $this->book->cover_url
-                ]);
-                return;
-            }
-
-            $open = Http::timeout(5)->get("https://openlibrary.org/api/books?bibkeys=ISBN:{$isbn}&format=json&jscmd=data");
-
-            if ($open->successful()) {
-                $data = $open->json();
-                if (isset($data["ISBN:$isbn"])) {
-                    $bookData = $data["ISBN:$isbn"];
-                    $this->book->update([
-                        'description' => $bookData['notes'] ?? $this->book->description,
-                        'cover_url' => isset($bookData['cover'])
-                            ? ($bookData['cover']['large'] ?? $bookData['cover']['medium'] ?? $bookData['cover']['small'])
-                            : $this->book->cover_url
-                    ]);
-                    return;
-                }
-            }
+            $apiData = \App\Services\BookMetadataService::fetchMetadata($isbn);
+            
+            $this->book->update([
+                'description' => $apiData['description'] ?? $this->book->description,
+                'cover_url' => $apiData['cover_url'] ?? $this->book->cover_url
+            ]);
         } catch (\Exception $e) {
             // Ignore network timeouts so the queue doesn't crash
         }

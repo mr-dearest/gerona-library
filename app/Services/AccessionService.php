@@ -7,11 +7,17 @@ use Illuminate\Support\Facades\DB;
 
 class AccessionService
 {
-    public function generateSafeAccession()
+    public function generateSafeAccession($category = null)
     {
-        return DB::transaction(function () {
-            $year = date('Y');
-            $prefix = "B{$year}-";
+        return DB::transaction(function () use ($category) {
+            $year = date('y');
+            
+            $ddcPrefix = 'UNC';
+            if ($category && preg_match('/^(\d{3})/', $category, $matches)) {
+                $ddcPrefix = $matches[1];
+            }
+            
+            $prefix = "B{$year}-{$ddcPrefix}-";
 
             $latestCopy = BookCopy::withTrashed()
                 ->where('accession_number', 'like', "{$prefix}%")

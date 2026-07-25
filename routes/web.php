@@ -64,6 +64,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('/visitor-logs/{visitorLog}/checkout', [VisitorLogController::class, 'checkout'])->name('visitor-logs.checkout');
     Route::post('/visitor-logs/smart-scan', [VisitorLogController::class, 'smartScan'])->name('visitor-logs.smart-scan');
 
+    Route::delete('/books/clear', [BookController::class, 'clearCatalog'])->name('books.clear');
+    Route::delete('/books/bulk-delete', [BookController::class, 'bulkDestroy'])->name('books.bulk-delete');
+    Route::get('/books/print-stickers', [BookController::class, 'printStickers'])->name('books.print-stickers');
     Route::post('/books/import', [BookController::class, 'import'])->name('books.import');
     Route::get('/books/export', [BookController::class, 'export'])->name('books.export');
     Route::get('/books', [BookController::class, 'index'])->name('books.index');

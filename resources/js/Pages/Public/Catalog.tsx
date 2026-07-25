@@ -173,8 +173,16 @@ export default function Catalog({
                                             )
                                         }
                                         options={[
-                                            "All Categories",
-                                            ...categories,
+                                            { value: "All Categories", label: "All Categories" },
+                                            ...categories.map(cat => {
+                                                // Remove DDC number prefix (e.g., "000 Computer science" -> "Computer science")
+                                                // Matches 1-3 digits followed by a space
+                                                const cleanLabel = cat.replace(/^\d{1,3}\s+/, '');
+                                                return {
+                                                    value: cat,
+                                                    label: cleanLabel.charAt(0).toUpperCase() + cleanLabel.slice(1)
+                                                };
+                                            }),
                                         ]}
                                         theme="rose"
                                     />

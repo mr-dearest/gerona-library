@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { Icon } from "@iconify/react";
 
-export default function DashboardHeader({ user }: { user: { name: string } }) {
+export default function DashboardHeader({ user, localIp }: { user: { name: string }, localIp?: string }) {
     const [currentTime, setCurrentTime] = useState(new Date());
 
     useEffect(() => {
@@ -48,6 +48,15 @@ export default function DashboardHeader({ user }: { user: { name: string } }) {
             </div>
 
             <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 w-full xl:w-auto z-10">
+
+                {localIp && (
+                    <div className="flex items-center gap-2.5 bg-emerald-50/50 border border-emerald-100 text-emerald-700 px-4 py-2.5 rounded-2xl w-full sm:w-auto">
+                        <Icon icon="solar:server-bold-duotone" className="w-5 h-5 text-emerald-500" />
+                        <span className="font-bold text-sm tracking-wide">
+                            LAN: http://{localIp}:8000
+                        </span>
+                    </div>
+                )}
 
                 <div className="flex items-center gap-2.5 bg-rose-50/50 border border-rose-100 text-rose-700 px-4 py-2.5 rounded-2xl w-full sm:w-auto">
                     <Icon icon="solar:calendar-minimalistic-bold-duotone" className="w-5 h-5 text-rose-500" />

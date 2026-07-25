@@ -17,65 +17,21 @@ import {
     DialogTrigger,
     DialogFooter,
 } from "@/Components/ui/dialog";
+import { DDC_CATEGORIES, LEGACY_CATEGORIES } from "@/lib/constants";
+
+// Merge both legacy categories and DDC categories for the dropdown
+// This allows users to select simple terms (e.g. "Fiction") which will be mapped to DDC automatically,
+// or directly select a DDC term.
+const CATEGORY_OPTIONS = [
+    ...LEGACY_CATEGORIES,
+    "----------",
+    ...DDC_CATEGORIES
+];
 
 const currentYear = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 100 }, (_, i) =>
     (currentYear - i).toString(),
 );
-const CATEGORY_OPTIONS = [
-    "Fiction",
-    "Non-Fiction",
-
-    "Fantasy",
-    "Science Fiction",
-    "Mystery & Thriller",
-    "Romance",
-    "Horror",
-    "Historical Fiction",
-    "Young Adult",
-    "Children",
-
-    "Poetry",
-    "Drama",
-    "Comics & Graphic Novels",
-
-    "Mathematics",
-    "Science",
-    "Physics",
-    "Chemistry",
-    "Biology",
-    "Computer Science",
-    "Information Technology",
-    "Engineering",
-    "Medicine",
-    "Nursing",
-    "Psychology",
-    "Sociology",
-    "Economics",
-    "Business",
-    "Accounting",
-    "Law",
-    "Political Science",
-    "Education",
-    "Agriculture",
-    "Agriculture ni Ma'am",
-
-    "History",
-    "Philosophy",
-    "Religion & Spirituality",
-    "Languages & Linguistics",
-    "Art & Design",
-    "Music",
-
-    "Self-Help",
-    "Health & Wellness",
-    "Travel",
-    "Cookbooks",
-
-    "Reference",
-    "Encyclopedia",
-    "Dictionary",
-];
 
 const LANGUAGE_OPTIONS = [
     "English",
@@ -341,17 +297,17 @@ export default function AddBookModal() {
 
                     <div className="grid grid-cols-2 gap-4 relative z-30">
                         <div className="space-y-1.5">
-                            <Label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                                Category
-                            </Label>
-                            <SearchableSelect
-                                id="category"
-                                value={data.category}
-                                onChange={(val) => handleText(val, "category")}
-                                options={CATEGORY_OPTIONS}
-                                onKeyDown={(e) => focusNext(e, "language")}
-                                placeholder="e.g. Fiction"
-                            />
+                                <Label className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                                    Category
+                                </Label>
+                                <SearchableSelect
+                                    id="category"
+                                    value={data.category}
+                                    onChange={(val) => handleText(val, "category")}
+                                    options={DDC_CATEGORIES}
+                                    onKeyDown={(e) => focusNext(e, "language")}
+                                    placeholder="e.g. 800 Literature"
+                                />
                         </div>
                         <div className="space-y-1.5">
                             <Label className="text-xs font-bold uppercase tracking-wider text-slate-600">

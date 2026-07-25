@@ -25,7 +25,16 @@ export default function KioskDashboard({
 }: PageProps<{ activeVisitors: any[] }>) {
     const [currentTime, setCurrentTime] = useState(new Date());
     const [isGuest, setIsGuest] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
     const sigPad = useRef<SignatureCanvas>(null);
+
+    const filteredVisitors = activeVisitors.filter(visitor => {
+        const term = searchQuery.toLowerCase();
+        const name = visitor.patron 
+            ? `${visitor.patron.first_name} ${visitor.patron.last_name}` 
+            : visitor.guest_name;
+        return name?.toLowerCase().includes(term);
+    });
 
     const activeVisitorsRef = useRef(activeVisitors);
     useEffect(() => {
@@ -621,29 +630,43 @@ export default function KioskDashboard({
                             Real-time view of patrons currently in the library.
                         </p>
                     </div>
-                    <div className="bg-white text-pink-600 px-5 py-2.5 rounded-xl text-sm font-black tracking-wide flex items-center shadow-sm border border-pink-100">
-                        <span className="w-2.5 h-2.5 rounded-full bg-pink-500 animate-pulse mr-2.5 shadow-[0_0_10px_rgba(236,72,153,0.5)]"></span>
-                        {activeVisitors.length} Active{" "}
-                        {activeVisitors.length === 1 ? "Visitor" : "Visitors"}
+                    
+                    <div className="flex flex-col items-end gap-3">
+                        <div className="bg-white text-pink-600 px-5 py-2.5 rounded-xl text-sm font-black tracking-wide flex items-center shadow-sm border border-pink-100">
+                            <span className="w-2.5 h-2.5 rounded-full bg-pink-500 animate-pulse mr-2.5 shadow-[0_0_10px_rgba(236,72,153,0.5)]"></span>
+                            {activeVisitors.length} Active{" "}
+                            {activeVisitors.length === 1 ? "Visitor" : "Visitors"}
+                        </div>
+                        
+                        <div className="relative w-full sm:w-64">
+                            <Input
+                                type="text"
+                                placeholder="Search by name..."
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className="pl-9 h-10 rounded-xl border-stone-200 focus-visible:ring-pink-500"
+                            />
+                            <Icon icon="solar:magnifer-bold-duotone" className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        </div>
                     </div>
                 </div>
 
-                {activeVisitors.length === 0 ? (
+                {filteredVisitors.length === 0 ? (
                     <div className="flex-1 flex flex-col items-center justify-center text-stone-400 bg-white/40 backdrop-blur-sm rounded-[2rem] border-2 border-dashed border-pink-200/50 min-h-[50vh]">
                         <Icon
                             icon="solar:ghost-smile-bold-duotone"
                             className="w-24 h-24 mb-4 text-pink-200"
                         />
                         <p className="text-2xl font-black text-stone-600 tracking-tight">
-                            The library is quiet right now.
+                            {searchQuery ? "No matching visitors found." : "The library is quiet right now."}
                         </p>
                         <p className="text-base mt-2 font-medium">
-                            No active visitors logged in.
+                            {searchQuery ? "Try a different search term." : "No active visitors logged in."}
                         </p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-                        {activeVisitors.map((visitor) => (
+                        {filteredVisitors.map((visitor) => (
                             <div
                                 key={visitor.id}
                                 className="bg-white backdrop-blur-md border border-stone-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgba(236,72,153,0.12)] hover:-translate-y-1 transition-all duration-300 rounded-2xl overflow-hidden flex flex-col"

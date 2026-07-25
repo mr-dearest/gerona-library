@@ -18,6 +18,9 @@ import {
 import AddBookModal from "./Partials/AddBookModal";
 import BookActions from "./Partials/BookActions";
 import CustomSelect from "@/Components/CustomSelect";
+import ClearCatalogModal from "./Partials/ClearCatalogModal";
+import PrintStickersModal from "./Partials/PrintStickersModal";
+import BulkDeleteModal from "./Partials/BulkDeleteModal";
 
 export default function BookIndex({
     books,
@@ -38,6 +41,34 @@ export default function BookIndex({
     const [authorSort, setAuthorSort] = useState(filters.authorSort || "");
 
     const [isRecentExpanded, setIsRecentExpanded] = useState(false);
+    
+    // Sticker Printing State
+    const [selectedBooks, setSelectedBooks] = useState<number[]>([]);
+    const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
+    const toggleBookSelection = (id: number) => {
+        setSelectedBooks(prev => 
+            prev.includes(id) ? prev.filter(bookId => bookId !== id) : [...prev, id]
+        );
+    };
+
+    const toggleAllVisible = () => {
+        const visibleIds = books.data.map((b: any) => b.id);
+        const allVisibleSelected = visibleIds.every((id: number) => selectedBooks.includes(id)) && visibleIds.length > 0;
+        
+        if (allVisibleSelected) {
+            setSelectedBooks(prev => prev.filter(id => !visibleIds.includes(id)));
+        } else {
+            setSelectedBooks(prev => {
+                const newSelected = [...prev];
+                visibleIds.forEach((id: number) => {
+                    if (!newSelected.includes(id)) newSelected.push(id);
+                });
+                return newSelected;
+            });
+        }
+    };
 
     // Debounced Search & Filter Execution
     useEffect(() => {
@@ -175,6 +206,9 @@ export default function BookIndex({
                                     />
                                 </label>
 
+                                <div className="flex-1 min-[480px]:flex-none flex *:w-full">
+                                    <ClearCatalogModal />
+                                </div>
                                 <div className="flex-1 min-[480px]:flex-none flex *:w-full">
                                     <AddBookModal />
                                 </div>
@@ -338,7 +372,15 @@ export default function BookIndex({
                         <Table className="w-full min-w-[950px]">
                             <TableHeader className="bg-stone-50/50 border-b border-pink-100">
                                 <TableRow>
-                                    <TableHead className="text-[10px] uppercase text-stone-400 font-bold pl-6">
+                                    <TableHead className="w-12 pl-6">
+                                        <input
+                                            type="checkbox"
+                                            className="rounded border-stone-300 text-pink-500 shadow-sm focus:border-pink-300 focus:ring focus:ring-pink-200 focus:ring-opacity-50 cursor-pointer"
+                                            checked={books.data.length > 0 && books.data.every((b: any) => selectedBooks.includes(b.id))}
+                                            onChange={toggleAllVisible}
+                                        />
+                                    </TableHead>
+                                    <TableHead className="text-[10px] uppercase text-stone-400 font-bold">
                                         Title
                                     </TableHead>
                                     <TableHead className="text-[10px] uppercase text-stone-400 font-bold">
@@ -372,9 +414,17 @@ export default function BookIndex({
                                     books.data.map((book: any) => (
                                         <TableRow
                                             key={book.id}
-                                            className="hover:bg-pink-50/30 transition-colors border-pink-50"
+                                            className={`hover:bg-pink-50/30 transition-colors border-pink-50 ${selectedBooks.includes(book.id) ? "bg-pink-50/50" : ""}`}
                                         >
-                                            <TableCell className="pl-6 py-3">
+                                            <TableCell className="pl-6">
+                                                <input
+                                                    type="checkbox"
+                                                    className="rounded border-stone-300 text-pink-500 shadow-sm focus:border-pink-300 focus:ring focus:ring-pink-200 focus:ring-opacity-50 cursor-pointer"
+                                                    checked={selectedBooks.includes(book.id)}
+                                                    onChange={() => toggleBookSelection(book.id)}
+                                                />
+                                            </TableCell>
+                                            <TableCell className="py-3">
                                                 <div
                                                     className="font-bold text-slate-800 uppercase truncate max-w-[150px] sm:max-w-[250px] cursor-help"
                                                     title={book.title}
@@ -481,6 +531,45 @@ export default function BookIndex({
                     </div>
                 </div>
             </div>
+
+            {/* Floating Action Bar */}
+            {selectedBooks.length > 0 && (
+                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 animate-in slide-in-from-bottom-10 fade-in duration-300">
+                    <div className="flex items-center gap-3 bg-white p-2 rounded-full shadow-lg shadow-stone-200/50 border border-stone-200">
+                        <button
+                            onClick={() => setIsPrintModalOpen(true)}
+                            className="flex items-center gap-2 bg-pink-600 hover:bg-pink-700 text-white px-5 py-2.5 rounded-full font-bold transition-all hover:shadow-md"
+                        >
+                            <Icon icon="solar:printer-bold" className="w-5 h-5" />
+                            Print Stickers ({selectedBooks.length})
+                        </button>
+                        
+                        <div className="w-[1px] h-8 bg-stone-200 mx-1"></div>
+
+                        <button
+                            onClick={() => setIsDeleteModalOpen(true)}
+                            className="flex items-center gap-2 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white px-5 py-2.5 rounded-full font-bold transition-all border border-red-200 hover:border-red-600"
+                        >
+                            <Icon icon="solar:trash-bin-trash-bold" className="w-5 h-5" />
+                            Delete ({selectedBooks.length})
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            <PrintStickersModal
+                isOpen={isPrintModalOpen}
+                setIsOpen={setIsPrintModalOpen}
+                selectedBookIds={selectedBooks}
+                onSuccess={() => setSelectedBooks([])}
+            />
+
+            <BulkDeleteModal
+                isOpen={isDeleteModalOpen}
+                setIsOpen={setIsDeleteModalOpen}
+                selectedBookIds={selectedBooks}
+                onSuccess={() => setSelectedBooks([])}
+            />
         </AdminLayout>
     );
 }

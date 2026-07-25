@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Http;
 use App\Jobs\FetchBookMetadata;
 use Illuminate\Support\Facades\DB;
 use App\Services\AccessionService;
+use App\Services\CategoryService;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Arr;
@@ -36,52 +37,7 @@ class BookController extends Controller implements HasMiddleware
         ];
     }
 
-    private function fetchBookDetails($isbn)
-    {
-        if (!$isbn) {
-            return ['description' => null, 'cover_url' => null];
-        }
 
-        try {
-            $google = Http::timeout(3)->get('https://www.googleapis.com/books/v1/volumes', ['q' => "isbn:$isbn"]);
-
-            if ($google->successful() && isset($google['items'][0])) {
-                $info = $google['items'][0]['volumeInfo'];
-                return [
-                    'description' => $info['description'] ?? null,
-                    'cover_url' => isset($info['imageLinks']['thumbnail'])
-                        ? str_replace('http://', 'https://', $info['imageLinks']['thumbnail'])
-                        : null
-                ];
-            }
-
-            $open = Http::timeout(3)->get('https://openlibrary.org/api/books', [
-                'bibkeys' => "ISBN:$isbn",
-                'format' => 'json',
-                'jscmd' => 'data'
-            ]);
-
-            if ($open->successful()) {
-                $data = $open->json();
-                if (isset($data["ISBN:$isbn"])) {
-                    $book = $data["ISBN:$isbn"];
-                    return [
-                        'description' => $book['notes'] ?? null,
-                        'cover_url' => isset($book['cover'])
-                            ? ($book['cover']['large'] ?? $book['cover']['medium'] ?? $book['cover']['small'] ?? null)
-                            : null
-                    ];
-                }
-            }
-        } catch (\Exception $e) {
-            // Ignore network errors
-        }
-
-        return [
-            'description' => null,
-            'cover_url' => null
-        ];
-    }
 
     private function normalizeIsbn(?string $isbn): ?string
     {
@@ -122,7 +78,7 @@ class BookController extends Controller implements HasMiddleware
         foreach ($copies as $copyData) {
             BookCopy::create([
                 'book_id' => $book->id,
-                'accession_number' => $this->accessionService->generateSafeAccession(),
+                'accession_number' => $this->accessionService->generateSafeAccession($book->category),
                 'shelf_location' => $copyData['shelf_location'] ?? null,
                 'source' => $copyData['source'] ?? 'Donated',
                 'status' => 'Available',
@@ -161,7 +117,7 @@ class BookController extends Controller implements HasMiddleware
             ->when(!$titleSort && !$authorSort, function ($query) {
                 $query->latest(); // Default sort
             })
-            ->paginate(15)
+            ->paginate(100)
             ->withQueryString();
 
         $recentBooks = Book::withCount('copies')
@@ -174,6 +130,49 @@ class BookController extends Controller implements HasMiddleware
             'books' => $books,
             'recentBooks' => $recentBooks,
             'filters' => $request->only(['search', 'titleSort', 'authorSort'])
+        ]);
+    }
+
+    public function clearCatalog()
+    {
+        DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+        BookCopy::truncate();
+        Book::truncate();
+        DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+
+        return redirect()->back()->with('success', 'Master Catalog has been completely cleared.');
+    }
+
+    public function bulkDestroy(Request $request)
+    {
+        $ids = $request->input('ids');
+        if (!$ids) {
+            return redirect()->back()->with('error', 'No books selected for deletion.');
+        }
+
+        $bookIds = explode(',', $ids);
+
+        DB::transaction(function () use ($bookIds) {
+            BookCopy::whereIn('book_id', $bookIds)->delete();
+            Book::whereIn('id', $bookIds)->delete();
+        });
+
+        return redirect()->back()->with('success', count($bookIds) . ' books and their physical copies have been successfully deleted.');
+    }
+
+    public function printStickers(Request $request)
+    {
+        $ids = $request->input('ids');
+        if (!$ids) {
+            return redirect()->back()->with('error', 'No books selected for printing.');
+        }
+
+        $bookIds = explode(',', $ids);
+        $books = Book::whereIn('id', $bookIds)->with('copies')->get();
+
+        return Inertia::render('Admin/Books/PrintStickers', [
+            'books' => $books,
+            'donorName' => $request->input('donor')
         ]);
     }
 
@@ -196,10 +195,12 @@ class BookController extends Controller implements HasMiddleware
 
         $apiData = [];
         if ($isbn) {
-            $apiData = $this->fetchBookDetails($isbn);
+            $apiData = \App\Services\BookMetadataService::fetchMetadata($isbn);
         }
 
         DB::transaction(function () use ($validated, $isbn, $apiData, $request) {
+            $validated['category'] = CategoryService::mapCategory($validated['category'] ?? '');
+
             $bookData = array_merge(
                 Arr::except($validated, ['copies']),
                 ['isbn' => $isbn],
@@ -254,8 +255,10 @@ class BookController extends Controller implements HasMiddleware
         }
 
         $apiData = ($isbn !== $book->isbn || !$book->cover_url)
-            ? $this->fetchBookDetails($isbn)
+            ? \App\Services\BookMetadataService::fetchMetadata($isbn)
             : ['description' => $book->description, 'cover_url' => $book->cover_url];
+
+        $validated['category'] = CategoryService::mapCategory($validated['category'] ?? '');
 
         $book->update(array_merge($validated, ['isbn' => $isbn], $apiData));
 
@@ -299,68 +302,75 @@ class BookController extends Controller implements HasMiddleware
         $sheets = Excel::toArray($import, $file);
         $rows = $sheets[0] ?? [];
 
-        foreach ($rows as $data) {
-            $title = trim($data['title'] ?? '');
-            if (!$title) continue;
+        DB::transaction(function () use ($rows) {
+            foreach ($rows as $data) {
+                $title = trim($data['title'] ?? '');
+                if (!$title) continue;
 
-            $rawIsbn = $data['isbn'] ?? '';
-            $isbn = $this->normalizeIsbn($rawIsbn);
-            $author = trim($data['author'] ?? '') ?: 'Unknown Author';
+                $rawIsbn = $data['isbn'] ?? '';
+                $isbn = $this->normalizeIsbn($rawIsbn);
+                $author = trim($data['author'] ?? '') ?: 'Unknown Author';
+                $mappedCategory = CategoryService::mapCategory($data['category'] ?? '');
 
-            $book = $this->findDuplicateBook($isbn, $title, $author);
+                $book = $this->findDuplicateBook($isbn, $title, $author);
 
-            if ($book) {
-                if ($book->trashed()) {
-                    $book->restore();
-                }
-            } else {
-                $book = Book::create([
-                    'title' => $title,
-                    'isbn' => $isbn,
-                    'author' => $author,
-                    'publisher' => trim($data['publisher'] ?? '') ?: 'Unknown Publisher',
-                    'year_published' => trim($data['published_year'] ?? $data['year_published'] ?? '') ?: null,
-                    'category' => trim($data['category'] ?? '') ?: 'Uncategorized',
-                    'language' => trim($data['language'] ?? '') ?: 'Unknown',
-                    'description' => null,
-                    'cover_url' => null
-                ]);
-            }
-
-            if ($isbn && empty($book->cover_url)) {
-                FetchBookMetadata::dispatch($book);
-            }
-
-            $accessionNo = strtoupper(trim($data['accession_no'] ?? $data['accession_number'] ?? ''));
-            $copiesTotal = (int) ($data['total_copies'] ?? $data['copies_total'] ?? 1);
-
-            if ($accessionNo) {
-                BookCopy::firstOrCreate(
-                    ['accession_number' => $accessionNo],
-                    [
-                        'book_id' => $book->id,
-                        'shelf_location' => trim($data['shelf_location'] ?? ''),
-                        'status' => 'Available',
-                        'source' => 'Donated',
-                        'date_acquired' => now(),
-                    ]
-                );
-            } else {
-                $missingCopies = max(0, $copiesTotal - $book->copies()->count());
-
-                for ($i = 1; $i <= $missingCopies; $i++) {
-                    BookCopy::create([
-                        'accession_number' => $this->accessionService->generateSafeAccession(),
-                        'book_id' => $book->id,
-                        'shelf_location' => trim($data['shelf_location'] ?? ''),
-                        'status' => 'Available',
-                        'source' => 'Donated',
-                        'date_acquired' => now(),
+                if ($book) {
+                    if ($book->trashed()) {
+                        $book->restore();
+                    }
+                    if ($mappedCategory !== 'Uncategorized' && $mappedCategory !== $book->category) {
+                        $book->category = $mappedCategory;
+                        $book->save();
+                    }
+                } else {
+                    $book = Book::create([
+                        'title' => $title,
+                        'isbn' => $isbn,
+                        'author' => $author,
+                        'publisher' => trim($data['publisher'] ?? '') ?: 'Unknown Publisher',
+                        'year_published' => trim($data['published_year'] ?? $data['year_published'] ?? '') ?: null,
+                        'category' => $mappedCategory,
+                        'language' => trim($data['language'] ?? '') ?: 'Unknown',
+                        'description' => null,
+                        'cover_url' => null
                     ]);
                 }
-            }
-        }
 
-        return redirect()->back();
+                if ($isbn && empty($book->cover_url)) {
+                    FetchBookMetadata::dispatch($book);
+                }
+
+                $accessionNo = strtoupper(trim($data['accession_no'] ?? $data['accession_number'] ?? ''));
+                $copiesTotal = (int) ($data['total_copies'] ?? $data['copies_total'] ?? 1);
+
+                if ($accessionNo) {
+                    BookCopy::firstOrCreate(
+                        ['accession_number' => $accessionNo],
+                        [
+                            'book_id' => $book->id,
+                            'shelf_location' => trim($data['shelf_location'] ?? ''),
+                            'status' => 'Available',
+                            'source' => 'Donated',
+                            'date_acquired' => now(),
+                        ]
+                    );
+                } else {
+                    $missingCopies = max(0, $copiesTotal - $book->copies()->count());
+
+                    for ($i = 1; $i <= $missingCopies; $i++) {
+                        BookCopy::create([
+                            'accession_number' => $this->accessionService->generateSafeAccession($book->category),
+                            'book_id' => $book->id,
+                            'shelf_location' => trim($data['shelf_location'] ?? ''),
+                            'status' => 'Available',
+                            'source' => 'Donated',
+                            'date_acquired' => now(),
+                        ]);
+                    }
+                }
+            }
+        });
+
+        return redirect()->back()->with('success', 'Books imported successfully.');
     }
 }

@@ -19,13 +19,14 @@ export default function Dashboard({
     auth,
     metrics,
     charts,
-}: PageProps<{ metrics: DashboardMetrics; charts: any }>) {
+    localIp,
+}: PageProps<{ metrics: DashboardMetrics; charts: any; localIp?: string }>) {
     return (
         <AdminLayout>
             <Head title="Dashboard" />
 
             <div className="max-w-full space-y-8">
-                <DashboardHeader user={auth.user} />
+                <DashboardHeader user={auth.user} localIp={localIp} />
                 <QuickActions />
                 <MetricCards metrics={metrics} />
                 <DashboardCharts charts={charts} />

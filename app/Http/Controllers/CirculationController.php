@@ -52,6 +52,14 @@ class CirculationController extends Controller implements HasMiddleware
             return back()->withErrors(['patron_id' => 'This patron is currently suspended.']);
         }
 
+        $hasOverdue = BorrowTransaction::where('patron_id', $patron->id)
+            ->where('status', 'Overdue')
+            ->exists();
+
+        if ($hasOverdue) {
+            return back()->withErrors(['patron_id' => 'Checkout denied: This patron has unreturned overdue books.']);
+        }
+
         try {
             DB::transaction(function () use ($request, $patron) {
                 $copy = BookCopy::where('id', $request->book_copy_id)->lockForUpdate()->first();

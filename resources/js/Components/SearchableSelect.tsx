@@ -54,11 +54,26 @@ export default function SearchableSelect({
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, [value]);
 
-    const openDropdown = () => {
+    const updatePlacement = () => {
         if (wrapperRef.current) {
             const rect = wrapperRef.current.getBoundingClientRect();
             setPlacement((window.innerHeight - rect.bottom < 220 && rect.top > 220) ? "top" : "bottom");
         }
+    };
+
+    useEffect(() => {
+        if (isOpen) {
+            updatePlacement();
+            window.addEventListener("scroll", updatePlacement, true);
+            window.addEventListener("resize", updatePlacement);
+        }
+        return () => {
+            window.removeEventListener("scroll", updatePlacement, true);
+            window.removeEventListener("resize", updatePlacement);
+        };
+    }, [isOpen]);
+
+    const openDropdown = () => {
         setIsOpen(true);
     };
 

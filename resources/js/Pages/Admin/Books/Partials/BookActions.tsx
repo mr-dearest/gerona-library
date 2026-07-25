@@ -22,6 +22,15 @@ import {
     DialogTitle,
     DialogFooter,
 } from "@/Components/ui/dialog";
+import CustomSelect from "@/Components/CustomSelect";
+import SearchableSelect from "@/Components/SearchableSelect";
+import { DDC_CATEGORIES, LEGACY_CATEGORIES } from "@/lib/constants";
+
+const CATEGORY_OPTIONS = [
+    ...LEGACY_CATEGORIES,
+    "----------",
+    ...DDC_CATEGORIES
+];
 
 export default function BookActions({ book }: { book: any }) {
     const [isEditOpen, setIsEditOpen] = useState(false);
@@ -246,23 +255,20 @@ export default function BookActions({ book }: { book: any }) {
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-1.5">
+                            <div className="space-y-1.5 z-30 relative">
                                 <Label
                                     htmlFor={`edit_category_${book.id}`}
                                     className="text-xs font-bold uppercase text-slate-600"
                                 >
                                     Category
                                 </Label>
-                                <Input
+                                <SearchableSelect
                                     id={`edit_category_${book.id}`}
                                     value={data.category}
-                                    onChange={(e) =>
-                                        handleText(e.target.value, "category")
-                                    }
-                                    onKeyDown={(e) =>
-                                        focusNext(e, "edit_language")
-                                    }
-                                    className="h-10 rounded-xl"
+                                    onChange={(val) => handleText(val, "category")}
+                                    options={DDC_CATEGORIES}
+                                    onKeyDown={(e) => focusNext(e, "edit_language")}
+                                    placeholder="e.g. 800 Literature"
                                 />
                             </div>
                             <div className="space-y-1.5">
