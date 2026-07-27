@@ -162,6 +162,6 @@ class PrintStationController extends Controller implements HasMiddleware
 
     public function export()
     {
-        return Excel::download(new PrintLogsExport, 'gerona_print_logs.csv');
+        return Excel::download(new PrintLogsExport, 'gerona_library_print_logs.xlsx');
     }
 }

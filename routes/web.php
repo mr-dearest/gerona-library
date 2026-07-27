@@ -79,6 +79,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('/copies/{copy}', [BookCopyController::class, 'update'])->name('copies.update');
     Route::delete('/copies/{copy}', [BookCopyController::class, 'destroy'])->name('copies.destroy');
 
+    Route::delete('/patrons/clear', [PatronController::class, 'clearList'])->name('patrons.clear');
+    Route::post('/patrons/import', [PatronController::class, 'import'])->name('patrons.import');
     Route::get('/patrons/export', [PatronController::class, 'export'])->name('patrons.export');
     Route::get('/patrons', [PatronController::class, 'index'])->name('patrons.index');
     Route::post('/patrons', [PatronController::class, 'store'])->name('patrons.store');
@@ -96,6 +98,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/print-queue/log', [PrintStationController::class, 'logAndClear'])->name('print-queue.log');
     Route::delete('/admin/print-station/queue', [PrintStationController::class, 'destroyQueue'])->name('print-queue.destroy');
 
+    Route::delete('/donations/clear', [DonationController::class, 'clearList'])->name('donations.clear');
+    Route::post('/donations/import', [DonationController::class, 'import'])->name('donations.import');
     Route::get('/donations/export', [DonationController::class, 'export'])->name('donations.export');
     Route::get('/donations', [DonationController::class, 'index'])->name('donations.index');
     Route::post('/donations', [DonationController::class, 'store'])->name('donations.store');

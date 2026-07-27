@@ -40,7 +40,7 @@ export default function CirculationIndex({
                         className="inline-flex items-center justify-center px-4 h-9.5 text-xs font-bold transition-all bg-rose-50 text-rose-600 hover:bg-rose-500 hover:text-white rounded-lg border border-rose-200 shadow-sm group w-full sm:w-auto"
                     >
                         <Icon icon="solar:download-square-bold-duotone" className="w-4 h-4 mr-2 group-hover:-translate-y-0.5 transition-transform" />
-                        Export Logs
+                        Export Excel (.xlsx)
                     </a>
                 </div>
 

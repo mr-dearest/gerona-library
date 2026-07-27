@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Donation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\DonationsExport;
@@ -76,8 +77,53 @@ class DonationController extends Controller implements HasMiddleware
         $donation->delete();
         return redirect()->back();
     }
+
+    public function clearList()
+    {
+        DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+        Donation::truncate();
+        DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+
+        return redirect()->back()->with('success', 'Donations tracker has been completely cleared.');
+    }
+
+    public function import(Request $request)
+    {
+        $request->validate([
+            'csv_file' => 'required|file|mimes:csv,txt,xlsx,xls'
+        ]);
+
+        $file = $request->file('csv_file');
+
+        $import = new class implements \Maatwebsite\Excel\Concerns\ToArray, \Maatwebsite\Excel\Concerns\WithHeadingRow {
+            public function array(array $array) {}
+        };
+
+        $sheets = Excel::toArray($import, $file);
+        $rows = $sheets[0] ?? [];
+
+        DB::transaction(function () use ($rows) {
+            foreach ($rows as $data) {
+                $donatorName = trim($data['donator_name'] ?? $data['donor_name'] ?? $data['donator'] ?? '');
+                if (!$donatorName) continue;
+
+                Donation::create([
+                    'donator_name' => $donatorName,
+                    'donator_type' => trim($data['donator_type'] ?? $data['donor_type'] ?? 'Individual'),
+                    'donation_category' => trim($data['donation_category'] ?? $data['category'] ?? 'Books'),
+                    'description' => trim($data['description'] ?? 'Library donation'),
+                    'estimated_value' => is_numeric($data['estimated_value'] ?? null) ? floatval($data['estimated_value']) : 0,
+                    'date_received' => !empty($data['date_received']) ? date('Y-m-d', strtotime($data['date_received'])) : now()->toDateString(),
+                    'received_by' => Auth::id() ?? 1,
+                ]);
+            }
+        });
+
+        return redirect()->back()->with('success', 'Donations imported successfully.');
+    }
+
     public function export()
     {
-        return Excel::download(new DonationsExport, 'gerona_donations.csv');
+        return Excel::download(new DonationsExport, 'gerona_library_donations.xlsx');
     }
 }

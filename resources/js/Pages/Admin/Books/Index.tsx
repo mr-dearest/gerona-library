@@ -189,7 +189,7 @@ export default function BookIndex({
                                         icon="solar:download-square-bold-duotone"
                                         className="w-4 h-4 mr-2 group-hover:-translate-y-0.5 transition-transform"
                                     />{" "}
-                                    Export
+                                    Export Excel (.xlsx)
                                 </a>
 
                                 <label className="flex-1 min-[480px]:flex-none flex items-center justify-center px-4 h-10 text-xs font-bold transition-all bg-emerald-50 text-emerald-600 hover:bg-emerald-500 hover:text-white rounded-xl border border-emerald-200 shadow-sm cursor-pointer group whitespace-nowrap">

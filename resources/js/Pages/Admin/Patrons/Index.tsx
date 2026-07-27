@@ -13,6 +13,7 @@ import * as htmlToImage from "html-to-image";
 import AddPatronModal from "./Partials/AddPatronModal";
 import PatronsTable from "./Partials/PatronTables";
 import LibraryCard from "@/Components/LibraryCard";
+import ClearPatronsModal from "./Partials/ClearPatronsModal";
 
 export default function PatronIndex({
     patrons,
@@ -35,6 +36,29 @@ export default function PatronIndex({
         return () => clearTimeout(delayBounceFn);
     }, [search]);
 
+    const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        toast.loading("Importing patrons...", { id: "csv-import" });
+
+        const formData = new FormData();
+        formData.append("csv_file", file);
+
+        router.post(route("patrons.import"), formData, {
+            preserveScroll: true,
+            onSuccess: () =>
+                toast.success("Patrons imported successfully!", {
+                    id: "csv-import",
+                }),
+            onError: () =>
+                toast.error("Failed to import patrons. Check file format.", {
+                    id: "csv-import",
+                }),
+        });
+        e.target.value = "";
+    };
+
     const downloadPhoto = async () => {
         if (!cardRef.current) return;
 
@@ -48,7 +72,7 @@ export default function PatronIndex({
             });
 
             const link = document.createElement("a");
-            link.download = `${patronToPrint.library_card_number}_LibraryCard.png`;
+            link.download = `GeronaLibraryCard_${patronToPrint.library_card_number}.png`;
             link.href = dataUrl;
             link.click();
 
@@ -90,13 +114,26 @@ export default function PatronIndex({
                             />
                         </div>
 
+                        <label className="inline-flex items-center justify-center h-10 px-4 w-full sm:w-auto text-xs font-bold transition-all bg-emerald-50 text-emerald-700 hover:bg-emerald-500 hover:text-white rounded-xl border border-emerald-200 shadow-sm cursor-pointer group whitespace-nowrap">
+                            <Icon icon="solar:upload-square-bold-duotone" className="w-4 h-4 mr-2 group-hover:-translate-y-0.5 transition-transform" />
+                            Import Excel/CSV
+                            <input
+                                type="file"
+                                accept=".csv, .xlsx, .xls"
+                                className="hidden"
+                                onChange={handleFileUpload}
+                            />
+                        </label>
+
                         <a
                             href={route("patrons.export")}
                             className="inline-flex items-center justify-center h-10 px-4 w-full sm:w-auto text-xs font-bold transition-all bg-fuchsia-50 text-fuchsia-600 hover:bg-fuchsia-500 hover:text-white rounded-xl border border-fuchsia-200 shadow-sm group whitespace-nowrap"
                         >
                             <Icon icon="solar:download-square-bold-duotone" className="w-4 h-4 mr-2 group-hover:-translate-y-0.5 transition-transform" />
-                            Export CSV
+                            Export Excel (.xlsx)
                         </a>
+
+                        <ClearPatronsModal />
 
                         <AddPatronModal />
                     </div>

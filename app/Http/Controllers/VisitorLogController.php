@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\VisitorLog;
 use App\Models\Patron;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\VisitorLogsExport;
@@ -24,29 +25,29 @@ class VisitorLogController extends Controller implements HasMiddleware
     {
         $query = VisitorLog::query();
 
-        if ($request->has('history') && $request->history === 'true') {
-            $logs = $query->orderBy('time_in', 'desc')->paginate(15);
+        if ($request->input('history')) {
+            $visitorLogs = $query->whereNotNull('time_out')->orderBy('time_in', 'desc')->paginate(15);
         } else {
-            $logs = $query->whereNull('time_out')->orderBy('time_in', 'desc')->paginate(15);
+            $visitorLogs = $query->whereNull('time_out')->orderBy('time_in', 'desc')->paginate(15);
         }
 
         return Inertia::render('Admin/Kiosk/Index', [
-            'visitorLogs' => $logs,
-            'isHistoryMode' => $request->history === 'true'
+            'visitorLogs' => $visitorLogs,
+            'isHistoryMode' => (bool) $request->input('history'),
         ]);
     }
 
     public function store(Request $request)
     {
-        $visitorName = $request->visitor_name;
-        $address = $request->address;
         $patronId = null;
+        $visitorName = null;
+        $address = null;
 
-        if ($request->filled('library_card_number')) {
-            $patron = Patron::where('library_card_number', strtoupper($request->library_card_number))->first();
+        if ($request->filled('patron_id')) {
+            $patron = Patron::find($request->patron_id);
 
             if (!$patron) {
-                return back()->withErrors(['library_card_number' => 'Library Card Number not found. Please try again or sign in as a guest.']);
+                return redirect()->back()->withErrors(['patron_id' => 'Patron not found.']);
             }
 
             $request->validate(['purpose' => 'required|string|max:255']);
@@ -60,6 +61,8 @@ class VisitorLogController extends Controller implements HasMiddleware
                 'address' => 'required|string|max:255',
                 'purpose' => 'required|string|max:255',
             ]);
+            $visitorName = $request->visitor_name;
+            $address = $request->address;
         }
 
         VisitorLog::create([
@@ -81,7 +84,7 @@ class VisitorLogController extends Controller implements HasMiddleware
 
     public function export()
     {
-        return Excel::download(new VisitorLogsExport, 'gerona_kiosk_logs.csv');
+        return Excel::download(new VisitorLogsExport, 'gerona_library_kiosk_logs.xlsx');
     }
 
     public function smartScan(Request $request)
@@ -91,32 +94,39 @@ class VisitorLogController extends Controller implements HasMiddleware
             'purpose' => 'nullable|string',
         ]);
 
-        $patron = Patron::where('library_card_number', strtoupper($request->library_card_number))->first();
+        $cardNumber = strtoupper(trim($request->library_card_number));
+        $patron = Patron::where('library_card_number', $cardNumber)->first();
 
         if (!$patron) {
             return back()->withErrors(['error' => 'Card not found. Please register or sign in as guest.']);
         }
 
-        $activeLog = VisitorLog::where('patron_id', $patron->id)
-            ->whereNull('time_out')
-            ->first();
+        return DB::transaction(function () use ($request, $patron) {
+            $activeLog = VisitorLog::where('patron_id', $patron->id)
+                ->whereNull('time_out')
+                ->lockForUpdate()
+                ->first();
 
-        if ($activeLog) {
-            $activeLog->update(['time_out' => now()]);
-            return back()->with('success', "Goodbye, {$patron->first_name}! You have been timed out.");
-        } else {
-            if (!$request->purpose) {
-                return back()->withErrors(['needs_purpose' => 'true']);
+            if ($activeLog) {
+                if ($activeLog->time_in && $activeLog->time_in->diffInSeconds(now()) < 5) {
+                    return back()->with('success', "Welcome to the library, {$patron->first_name}!");
+                }
+                $activeLog->update(['time_out' => now()]);
+                return back()->with('success', "Goodbye, {$patron->first_name}! You have been timed out.");
+            } else {
+                if (!$request->purpose) {
+                    return back()->withErrors(['needs_purpose' => 'true']);
+                }
+
+                VisitorLog::create([
+                    'patron_id' => $patron->id,
+                    'visitor_name' => trim("{$patron->first_name} " . ($patron->middle_initial ? "{$patron->middle_initial}. " : "") . "{$patron->last_name} {$patron->suffix}"),
+                    'address' => "Brgy. {$patron->barangay}, {$patron->municipality}",
+                    'purpose' => $request->purpose,
+                    'time_in' => now(),
+                ]);
+                return back()->with('success', "Welcome to the library, {$patron->first_name}!");
             }
-
-            VisitorLog::create([
-                'patron_id' => $patron->id,
-                'visitor_name' => trim("{$patron->first_name} " . ($patron->middle_initial ? "{$patron->middle_initial}. " : "") . "{$patron->last_name} {$patron->suffix}"),
-                'address' => "Brgy. {$patron->barangay}, {$patron->municipality}",
-                'purpose' => $request->purpose,
-                'time_in' => now(),
-            ]);
-            return back()->with('success', "Welcome to the library, {$patron->first_name}!");
-        }
+        });
     }
 }

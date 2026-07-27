@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class VisitorLog extends Model
 {
     protected $fillable = [
+        'patron_id',
         'visitor_name',
         'address',
         'school',
@@ -16,4 +17,16 @@ class VisitorLog extends Model
         'time_out',
         'signature',
     ];
+
+    protected $casts = [
+        'time_in' => 'datetime',
+        'time_out' => 'datetime',
+    ];
+
+    public function patron()
+
+    {
+        return $this->belongsTo(Patron::class);
+    }
 }
+

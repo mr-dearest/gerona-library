@@ -1,17 +1,42 @@
 // resources/js/Pages/Admin/Donations/Index.tsx
 
 import AdminLayout from "@/Layouts/AdminLayout";
-import { Head } from "@inertiajs/react";
+import { Head, router } from "@inertiajs/react";
 import { PageProps } from "@/types";
 import { Icon } from "@iconify/react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/Components/ui/card";
+import { toast } from "sonner";
 import AddDonationModal from "./Partials/AddDonationModal";
 import DonationsTable from "./Partials/DonationsTable";
+import ClearDonationsModal from "./Partials/ClearDonationsModal";
 
 export default function DonationsIndex({
     donations,
     totals,
 }: PageProps<{ donations: any; totals: any }>) {
+
+    const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        toast.loading("Importing donations...", { id: "csv-import" });
+
+        const formData = new FormData();
+        formData.append("csv_file", file);
+
+        router.post(route("donations.import"), formData, {
+            preserveScroll: true,
+            onSuccess: () =>
+                toast.success("Donations imported successfully!", {
+                    id: "csv-import",
+                }),
+            onError: () =>
+                toast.error("Failed to import donations. Check file format.", {
+                    id: "csv-import",
+                }),
+        });
+        e.target.value = "";
+    };
 
     const formatPHP = (amount: number) => {
         return new Intl.NumberFormat("en-PH", {
@@ -41,14 +66,27 @@ export default function DonationsIndex({
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex items-center justify-center px-4 py-2 text-xs font-bold transition-all bg-emerald-50 text-emerald-700 hover:bg-emerald-500 hover:text-white rounded-lg shadow-sm border border-emerald-200 cursor-pointer group whitespace-nowrap">
+                            <Icon icon="solar:upload-square-bold-duotone" className="w-4 h-4 mr-2 group-hover:-translate-y-0.5 transition-transform" />
+                            Import Excel/CSV
+                            <input
+                                type="file"
+                                accept=".csv, .xlsx, .xls"
+                                className="hidden"
+                                onChange={handleFileUpload}
+                            />
+                        </label>
+
                         <a
                             href={route("donations.export")}
                             className="inline-flex items-center justify-center px-4 py-2 text-xs font-bold transition-all bg-fuchsia-50 text-fuchsia-600 hover:bg-fuchsia-500 hover:text-white rounded-lg shadow-sm border border-fuchsia-200 group"
                         >
                             <Icon icon="solar:download-square-bold-duotone" className="w-4 h-4 mr-2 group-hover:-translate-y-0.5 transition-transform" />
-                            Export
+                            Export Excel (.xlsx)
                         </a>
+
+                        <ClearDonationsModal />
 
                         <AddDonationModal />
                     </div>

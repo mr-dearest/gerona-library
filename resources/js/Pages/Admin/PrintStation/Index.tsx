@@ -53,7 +53,7 @@ export default function PrintServices({
                             icon="solar:download-square-bold-duotone"
                             className="w-4 h-4 mr-2"
                         />
-                        Export Logs
+                        Export Excel (.xlsx)
                     </a>
                 </div>
 

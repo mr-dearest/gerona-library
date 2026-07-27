@@ -113,6 +113,6 @@ class CirculationController extends Controller implements HasMiddleware
 
     public function export()
     {
-        return Excel::download(new CirculationExport, 'gerona_circulation_logs.csv');
+        return Excel::download(new CirculationExport, 'gerona_library_circulation_logs.xlsx');
     }
 }

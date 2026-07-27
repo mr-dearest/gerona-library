@@ -30,10 +30,8 @@ export default function KioskDashboard({
 
     const filteredVisitors = activeVisitors.filter(visitor => {
         const term = searchQuery.toLowerCase();
-        const name = visitor.patron 
-            ? `${visitor.patron.first_name} ${visitor.patron.last_name}` 
-            : visitor.guest_name;
-        return name?.toLowerCase().includes(term);
+        const name = visitor.visitor_name || (visitor.patron ? `${visitor.patron.first_name} ${visitor.patron.last_name}` : visitor.guest_name) || "";
+        return name.toLowerCase().includes(term);
     });
 
     const activeVisitorsRef = useRef(activeVisitors);
@@ -60,9 +58,15 @@ export default function KioskDashboard({
 
     const resumeScanning = useCallback(() => {
         try {
-            scannerRef.current?.resume();
-        } catch (error) {
-            console.error("Failed to resume scanner", error);
+            if (
+                scannerRef.current &&
+                (scannerRef.current.getState() === 3 ||
+                    scannerRef.current.getState() === undefined)
+            ) {
+                scannerRef.current.resume();
+            }
+        } catch {
+            // Silently ignore if scanner is already active or cannot resume
         }
         isProcessingScan.current = false;
     }, []);
@@ -172,6 +176,94 @@ export default function KioskDashboard({
         }
     };
 
+    const [manualCardNumber, setManualCardNumber] = useState("");
+    const [lastScannedCard, setLastScannedCard] = useState<string | null>(null);
+
+    const handleSmartScan = useCallback(
+        (decodedText: string) => {
+            const cleanCard = decodedText.trim();
+            if (!cleanCard) return;
+
+            const now = Date.now();
+            const lastScanTime = recentScans.current.get(cleanCard) || 0;
+
+            if (now - lastScanTime < 1500) {
+                return;
+            }
+
+            if (isProcessingScan.current) return;
+
+            isProcessingScan.current = true;
+            recentScans.current.set(cleanCard, now);
+            setLastScannedCard(cleanCard);
+
+            playBeep();
+
+            toast.loading("Verifying Library Card...", {
+                id: "qr-scan",
+            });
+
+            router.post(
+                route("visitor-logs.smart-scan"),
+                {
+                    library_card_number: cleanCard,
+                },
+                {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onSuccess: (page: any) => {
+                        toast.success(
+                            page.props.flash.success || "Success!",
+                            { id: "qr-scan" },
+                        );
+
+                        recentScans.current.set(cleanCard, Date.now());
+                        setManualCardNumber("");
+                        isProcessingScan.current = false;
+                        scheduleScannerResume();
+                    },
+                    onError: (errors) => {
+                        const isNeedsPurpose =
+                            errors.needs_purpose ||
+                            errors["needs_purpose"] ||
+                            Object.keys(errors).some(
+                                (k) =>
+                                    k.includes("purpose") ||
+                                    errors[k] === "true" ||
+                                    errors[k]?.includes?.("purpose"),
+                            );
+
+                        if (isNeedsPurpose) {
+                            toast.dismiss("qr-scan");
+                            clearPurposeTimeout();
+                            pendingPurposeQrRef.current = cleanCard;
+                            setManualCardNumber("");
+                            setScannedQR(cleanCard);
+                            isProcessingScan.current = false;
+                            purposeTimeoutRef.current = window.setTimeout(
+                                () => {
+                                    resetPendingPurpose(true);
+                                },
+                                PURPOSE_SELECTION_TIMEOUT_MS,
+                            );
+                        } else {
+                            toast.error(
+                                errors.error ||
+                                    Object.values(errors)[0] ||
+                                    "Scan failed. Card not found.",
+                                { id: "qr-scan" },
+                            );
+                            setManualCardNumber("");
+                            isProcessingScan.current = false;
+                            scheduleScannerResume();
+                        }
+                    },
+                },
+            );
+        },
+        [clearPurposeTimeout, resetPendingPurpose, scheduleScannerResume],
+    );
+
     useEffect(() => {
         if (!isGuest) {
             scannerRef.current = new Html5QrcodeScanner(
@@ -187,71 +279,12 @@ export default function KioskDashboard({
 
             scannerRef.current.render(
                 (decodedText) => {
-                    const now = Date.now();
-                    const lastScanTime =
-                        recentScans.current.get(decodedText) || 0;
-
-                    if (now - lastScanTime < 10000) {
-                        return;
-                    }
-
-                    if (isProcessingScan.current) return;
-
-                    isProcessingScan.current = true;
-                    recentScans.current.set(decodedText, now);
-
-                    scannerRef.current?.pause(true);
-                    playBeep();
-
-                    toast.loading("Verifying Library Card...", {
-                        id: "qr-scan",
-                    });
-
-                    router.post(
-                        route("visitor-logs.smart-scan"),
-                        {
-                            library_card_number: decodedText,
-                        },
-                        {
-                            preserveScroll: true,
-                            onSuccess: (page: any) => {
-                                toast.success(
-                                    page.props.flash.success || "Success!",
-                                    { id: "qr-scan" },
-                                );
-
-                                recentScans.current.set(
-                                    decodedText,
-                                    Date.now(),
-                                );
-
-                                scheduleScannerResume();
-                            },
-                            onError: (errors) => {
-                                if (errors.needs_purpose) {
-                                    toast.dismiss("qr-scan");
-                                    clearPurposeTimeout();
-                                    pendingPurposeQrRef.current = decodedText;
-                                    setScannedQR(decodedText);
-                                    purposeTimeoutRef.current =
-                                        window.setTimeout(() => {
-                                            resetPendingPurpose(true);
-                                        }, PURPOSE_SELECTION_TIMEOUT_MS);
-                                } else {
-                                    toast.error(
-                                        errors.error || "Scan failed.",
-                                        { id: "qr-scan" },
-                                    );
-
-                                    scheduleScannerResume();
-                                }
-                            },
-                        },
-                    );
+                    handleSmartScan(decodedText);
                 },
                 (error) => {},
             );
         }
+
 
         return () => {
             clearPurposeTimeout();
@@ -274,18 +307,23 @@ export default function KioskDashboard({
     const handlePurposeSelection = (selectedPurpose: string) => {
         if (!scannedQR || isSubmittingPurpose) return;
 
+        const card = scannedQR;
         clearPurposeTimeout();
         setIsSubmittingPurpose(true);
+        pendingPurposeQrRef.current = null;
+        setScannedQR(null);
+        setManualCardNumber("");
         toast.loading("Logging Time In...", { id: "qr-scan" });
 
         router.post(
             route("visitor-logs.smart-scan"),
             {
-                library_card_number: scannedQR,
+                library_card_number: card,
                 purpose: selectedPurpose,
             },
             {
                 preserveScroll: true,
+                preserveState: true,
                 onSuccess: (page: any) => {
                     toast.success(
                         page.props.flash.success ||
@@ -293,12 +331,8 @@ export default function KioskDashboard({
                         { id: "qr-scan" },
                     );
 
-                    recentScans.current.set(scannedQR, Date.now());
-                    pendingPurposeQrRef.current = null;
-
-                    setScannedQR(null);
+                    recentScans.current.set(card, Date.now());
                     setIsSubmittingPurpose(false);
-
                     scheduleScannerResume();
                 },
                 onError: (errors) => {
@@ -306,10 +340,7 @@ export default function KioskDashboard({
                         errors.error || "Invalid QR Code or Card not found.",
                         { id: "qr-scan" },
                     );
-                    pendingPurposeQrRef.current = null;
-                    setScannedQR(null);
                     setIsSubmittingPurpose(false);
-
                     scheduleScannerResume();
                 },
             },
@@ -452,9 +483,65 @@ export default function KioskDashboard({
 
                         <div className="min-h-32.5">
                             {!isGuest ? (
-                                <div className="space-y-3 animate-in fade-in slide-in-from-left-4 duration-300">
+                                <div className="space-y-4 animate-in fade-in slide-in-from-left-4 duration-300">
+                                    <div className="bg-linear-to-br from-pink-50/90 to-fuchsia-50/70 border border-pink-200/80 rounded-2xl p-4 shadow-sm space-y-2.5">
+                                        <div className="flex items-center justify-between">
+                                            <Label className="text-pink-900 text-xs font-black uppercase tracking-wider flex items-center gap-1.5">
+                                                <Icon icon="solar:card-search-bold-duotone" className="w-4 h-4 text-pink-600" />
+                                                Enter Library Card Code
+                                            </Label>
+                                            {lastScannedCard && (
+                                                <span className="text-[11px] font-bold bg-pink-200/90 text-pink-900 px-2.5 py-0.5 rounded-full shadow-xs">
+                                                    Last Scanned: {lastScannedCard}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <Input
+                                                type="text"
+                                                autoFocus
+                                                placeholder="e.g. GER-02-0098 (type or scan barcode)..."
+                                                value={manualCardNumber}
+                                                onChange={(e) =>
+                                                    setManualCardNumber(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                onKeyDown={(e) => {
+                                                    if (e.key === "Enter") {
+                                                        e.preventDefault();
+                                                        e.stopPropagation();
+                                                        if (
+                                                            manualCardNumber.trim()
+                                                        ) {
+                                                            handleSmartScan(
+                                                                manualCardNumber.trim(),
+                                                            );
+                                                        }
+                                                    }
+                                                }}
+                                                className="bg-white border-pink-200 focus-visible:ring-pink-500 font-mono font-bold text-sm h-11 rounded-xl shadow-xs uppercase placeholder:normal-case"
+                                            />
+                                            <Button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (
+                                                        manualCardNumber.trim()
+                                                    ) {
+                                                        handleSmartScan(
+                                                            manualCardNumber.trim(),
+                                                        );
+                                                    }
+                                                }}
+                                                className="bg-linear-to-r from-pink-500 to-fuchsia-600 hover:from-pink-600 hover:to-fuchsia-700 text-white font-bold px-5 h-11 rounded-xl shrink-0 shadow-sm"
+                                            >
+                                                Log In / Out
+                                            </Button>
+                                        </div>
+                                    </div>
+
                                     <Label className="text-stone-500 text-xs font-bold uppercase tracking-widest pl-1">
-                                        Scan QR Code{" "}
+                                        Or Scan QR Code with Camera{" "}
                                         <span className="text-pink-500">*</span>
                                     </Label>
 

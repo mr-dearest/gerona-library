@@ -1,5 +1,6 @@
 // resources/js/Pages/Admin/Kiosk/Index.tsx
 
+import React, { useEffect } from "react";
 import AdminLayout from "@/Layouts/AdminLayout";
 import { Head, Link, router } from "@inertiajs/react";
 import { PageProps } from "@/types";
@@ -10,6 +11,15 @@ export default function AdminKiosk({
     visitorLogs,
     isHistoryMode,
 }: PageProps<{ visitorLogs: any; isHistoryMode: boolean }>) {
+    useEffect(() => {
+        const interval = setInterval(() => {
+            router.reload({
+                only: ["visitorLogs"],
+            });
+        }, 4000);
+
+        return () => clearInterval(interval);
+    }, []);
 
     const toggleMode = () => {
         router.get(
@@ -32,9 +42,15 @@ export default function AdminKiosk({
                             <Icon icon="lucide:monitor-play" className="w-6 h-6" />
                         </div>
                         <div>
-                            <h1 className="text-xl font-black text-slate-800 tracking-tight leading-none">
-                                Kiosk Control Panel
-                            </h1>
+                            <div className="flex items-center gap-2.5">
+                                <h1 className="text-xl font-black text-slate-800 tracking-tight leading-none">
+                                    Kiosk Control Panel
+                                </h1>
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                    Live Sync
+                                </span>
+                            </div>
                             <p className="text-slate-500 text-xs font-medium mt-1">
                                 Manage active library visitors and view Kiosk history.
                             </p>
@@ -59,7 +75,7 @@ export default function AdminKiosk({
                             className="inline-flex items-center justify-center px-4 h-10 text-xs font-bold transition-all bg-emerald-50 text-emerald-700 hover:bg-emerald-500 hover:text-white rounded-xl border border-emerald-200 shadow-sm group flex-1 sm:flex-none"
                         >
                             <Icon icon="solar:download-square-bold-duotone" className="w-4 h-4 mr-2 group-hover:-translate-y-0.5 transition-transform" />
-                            Export CSV
+                            Export Excel (.xlsx)
                         </a>
 
                         <Link
